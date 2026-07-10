@@ -1,0 +1,98 @@
+"""Command-line interface for the GIMP agent."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import Sequence
+
+from .agent import GimpAgent
+from .config import AgentConfig
+from .gimp_runner import GimpRunner
+from .tools import default_registry
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="gimp-agent",
+        description=(
+            "Edit an image by describing what you want in plain text. Claude "
+            "picks the right GIMP tool and the agent runs it."
+        ),
+    )
+    parser.add_argument(
+        "prompt",
+        help="Plain-text description of what to do to the image.",
+    )
+    parser.add_argument(
+        "-f",
+        "--file",
+        required=True,
+        dest="file",
+        help="Path to the input image.",
+    )
+    parser.add_argument(
+        "-o",
+        "--output-dir",
+        default="outputs",
+        help="Directory for output images (default: ./outputs).",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Override the Claude model (defaults to ANTHROPIC_MODEL / built-in default).",
+    )
+    return parser
+
+
+def _build_agent(config: AgentConfig) -> GimpAgent:
+    # Imported lazily so that --help and unit tests don't require the SDK.
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=config.anthropic_api_key)
+    runner = GimpRunner(gimp_binary=config.gimp_binary, timeout=config.gimp_timeout)
+    return GimpAgent(
+        client=client,
+        registry=default_registry(),
+        runner=runner,
+        model=config.model,
+        max_iterations=config.max_iterations,
+        max_tokens=config.max_tokens,
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        config = AgentConfig.from_env()
+    except ValueError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.model:
+        config.model = args.model
+
+    agent = _build_agent(config)
+
+    try:
+        run = agent.process(args.prompt, args.file, output_dir=args.output_dir)
+    except FileNotFoundError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"Model: {config.model}")
+    print(f"Steps taken: {len(run.steps)}")
+    for index, step in enumerate(run.steps, start=1):
+        status = "ERROR" if step.error else "ok"
+        detail = step.error or step.message
+        print(f"  {index}. [{status}] {step.tool_name}({step.tool_input}) -> {detail}")
+    print(f"Final image: {run.output_path}")
+    print(f"Assistant: {run.final_message}")
+
+    return 0 if run.stopped_reason == "completed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

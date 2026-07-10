@@ -1,0 +1,2 @@
+# Core runtime dependencies for the GIMP LLM agent.
+anthropic>=0.39,<1.0
