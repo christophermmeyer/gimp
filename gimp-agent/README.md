@@ -2,7 +2,7 @@
 
 An LLM agent that edits images from **plain-text instructions**. You give it a
 prompt (e.g. *"make this 300px wide"*) and an image; the agent asks an LLM
-(Anthropic Claude or OpenAI GPT) which image operation to perform, then executes
+(Anthropic Claude, OpenAI GPT, or xAI Grok) which image operation to perform, then executes
 that operation by driving **GIMP** in headless batch mode.
 
 This is the initial build, shipping with a single tool — **image resizing** —
@@ -23,8 +23,8 @@ and a structure designed to make adding more GIMP tools straightforward.
                    │ messages + tools               │ ToolRegistry │
                    ▼                                 └──────┬───────┘
         ┌──────────────────────┐                           │
-        │  LLM (Anthropic or   │   tool_use  ──────────────┘
-        │       OpenAI)        │   (name + params)
+        │  LLM (Anthropic,     │   tool_use  ──────────────┘
+        │   OpenAI, or xAI)    │   (name + params)
         │    chat/messages API │
         └──────────┬───────────┘
                    │ chosen tool + params
@@ -65,7 +65,7 @@ a long-lived GIMP process, etc.) could later be swapped in.
 | Module | Responsibility |
 | --- | --- |
 | `gimp_agent/agent.py` | LLM tool-use loop, step chaining, error handling. |
-| `gimp_agent/providers/` | Provider adapters (Anthropic, OpenAI). |
+| `gimp_agent/providers/` | Provider adapters (Anthropic, OpenAI, xAI Grok). |
 | `gimp_agent/tools/base.py` | `Tool` interface + `ToolResult`. |
 | `gimp_agent/tools/registry.py` | Name → tool lookup, Anthropic schema export. |
 | `gimp_agent/tools/resize.py` | The `resize_image` tool (Script-Fu builder). |
@@ -94,6 +94,7 @@ tools: crop, rotate/flip, brightness/contrast, convert format, blur/sharpen.
 - An API key for your chosen provider:
   - Anthropic: `ANTHROPIC_API_KEY` (default provider)
   - OpenAI: `OPENAI_API_KEY` with `LLM_PROVIDER=openai`
+  - xAI Grok: `XAI_API_KEY` with `LLM_PROVIDER=xai`
 
 ## Usage (Docker — recommended)
 
@@ -121,6 +122,9 @@ export ANTHROPIC_API_KEY=sk-ant-...
 # or for OpenAI:
 # export LLM_PROVIDER=openai
 # export OPENAI_API_KEY=sk-...
+# or for xAI Grok:
+# export LLM_PROVIDER=xai
+# export XAI_API_KEY=xai-...
 
 gimp-agent "make it half the size" --file photo.png --output-dir outputs
 # or: python -m gimp_agent "..." --file photo.png
@@ -132,11 +136,13 @@ All configuration is via environment variables (see `.env.example`):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `anthropic` | LLM backend: `anthropic` or `openai`. |
+| `LLM_PROVIDER` | `anthropic` | LLM backend: `anthropic`, `openai`, or `xai`. |
 | `ANTHROPIC_API_KEY` | — (required for Anthropic) | Anthropic API key. |
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-5` | Claude model to use. |
 | `OPENAI_API_KEY` | — (required for OpenAI) | OpenAI API key. |
 | `OPENAI_MODEL` | `gpt-4o` | OpenAI model to use. |
+| `XAI_API_KEY` | — (required for xAI) | xAI API key for Grok models. |
+| `XAI_MODEL` | `grok-4.3` | Grok model to use. |
 | `GIMP_BINARY` | `gimp` | GIMP executable name/path. |
 | `GIMP_TIMEOUT` | `120` | Per-invocation timeout (seconds). |
 | `AGENT_MAX_ITERATIONS` | `6` | Max LLM tool-use iterations per request. |

@@ -49,3 +49,10 @@ def test_openai_schemas():
     schemas = registry.openai_schemas()
     assert schemas[0]["type"] == "function"
     assert schemas[0]["function"]["name"] == "resize_image"
+
+
+def test_xai_uses_openai_schemas():
+    registry = default_registry()
+    schemas = registry.tool_schemas("xai")
+    assert schemas[0]["type"] == "function"
+    assert schemas[0]["function"]["name"] == "resize_image"

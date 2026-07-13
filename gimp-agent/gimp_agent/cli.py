@@ -9,7 +9,8 @@ from typing import Sequence
 from .agent import GimpAgent
 from .config import AgentConfig
 from .gimp_runner import GimpRunner
-from .providers import AnthropicClient, OpenAIClient
+from .providers import AnthropicClient, OpenAIClient, XAIClient
+from .providers.xai import XAI_BASE_URL
 from .tools import default_registry
 
 
@@ -56,6 +57,12 @@ def _build_agent(config: AgentConfig) -> GimpAgent:
         import openai
 
         llm = OpenAIClient(openai.OpenAI(api_key=config.openai_api_key))
+    elif config.provider == "xai":
+        import openai
+
+        llm = XAIClient(
+            openai.OpenAI(api_key=config.xai_api_key, base_url=XAI_BASE_URL)
+        )
     else:
         raise ValueError(f"Unsupported LLM provider: {config.provider}")
 

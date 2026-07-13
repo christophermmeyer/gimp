@@ -9,8 +9,9 @@ from dataclasses import dataclass
 # deployment can track newer model releases without code changes.
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
 DEFAULT_OPENAI_MODEL = "gpt-4o"
+DEFAULT_XAI_MODEL = "grok-4.3"
 DEFAULT_PROVIDER = "anthropic"
-SUPPORTED_PROVIDERS = frozenset({"anthropic", "openai"})
+SUPPORTED_PROVIDERS = frozenset({"anthropic", "openai", "xai"})
 
 
 @dataclass
@@ -25,6 +26,7 @@ class AgentConfig:
     provider: str = DEFAULT_PROVIDER
     anthropic_api_key: str = ""
     openai_api_key: str = ""
+    xai_api_key: str = ""
     model: str = DEFAULT_ANTHROPIC_MODEL
     gimp_binary: str = "gimp"
     gimp_timeout: int = 120
@@ -46,6 +48,13 @@ class AgentConfig:
                 f"Unsupported LLM_PROVIDER '{provider}'. Supported providers: {supported}."
             )
 
+        common = {
+            "gimp_binary": env.get("GIMP_BINARY", "gimp").strip() or "gimp",
+            "gimp_timeout": int(env.get("GIMP_TIMEOUT", "120")),
+            "max_iterations": int(env.get("AGENT_MAX_ITERATIONS", "6")),
+            "max_tokens": int(env.get("AGENT_MAX_TOKENS", "1024")),
+        }
+
         if provider == "anthropic":
             api_key = env.get("ANTHROPIC_API_KEY", "").strip()
             if not api_key:
@@ -58,25 +67,34 @@ class AgentConfig:
                 provider=provider,
                 anthropic_api_key=api_key,
                 model=model,
-                gimp_binary=env.get("GIMP_BINARY", "gimp").strip() or "gimp",
-                gimp_timeout=int(env.get("GIMP_TIMEOUT", "120")),
-                max_iterations=int(env.get("AGENT_MAX_ITERATIONS", "6")),
-                max_tokens=int(env.get("AGENT_MAX_TOKENS", "1024")),
+                **common,
             )
 
-        api_key = env.get("OPENAI_API_KEY", "").strip()
+        if provider == "openai":
+            api_key = env.get("OPENAI_API_KEY", "").strip()
+            if not api_key:
+                raise ValueError(
+                    "OPENAI_API_KEY is not set. Provide it via the environment "
+                    "(e.g. an .env file or Docker secret)."
+                )
+            model = env.get("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
+            return cls(
+                provider=provider,
+                openai_api_key=api_key,
+                model=model,
+                **common,
+            )
+
+        api_key = env.get("XAI_API_KEY", "").strip()
         if not api_key:
             raise ValueError(
-                "OPENAI_API_KEY is not set. Provide it via the environment "
+                "XAI_API_KEY is not set. Provide it via the environment "
                 "(e.g. an .env file or Docker secret)."
             )
-        model = env.get("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
+        model = env.get("XAI_MODEL", DEFAULT_XAI_MODEL).strip() or DEFAULT_XAI_MODEL
         return cls(
             provider=provider,
-            openai_api_key=api_key,
+            xai_api_key=api_key,
             model=model,
-            gimp_binary=env.get("GIMP_BINARY", "gimp").strip() or "gimp",
-            gimp_timeout=int(env.get("GIMP_TIMEOUT", "120")),
-            max_iterations=int(env.get("AGENT_MAX_ITERATIONS", "6")),
-            max_tokens=int(env.get("AGENT_MAX_TOKENS", "1024")),
+            **common,
         )
