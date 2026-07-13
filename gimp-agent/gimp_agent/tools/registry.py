@@ -42,7 +42,7 @@ class ToolRegistry:
 
     def tool_schemas(self, provider: str) -> list[dict[str, Any]]:
         """Return tool definitions for the given LLM provider."""
-        if provider == "openai":
+        if provider in {"openai", "xai"}:
             return self.openai_schemas()
         return self.anthropic_schemas()
 

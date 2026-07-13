@@ -3,6 +3,7 @@ import pytest
 from gimp_agent.config import (
     DEFAULT_ANTHROPIC_MODEL,
     DEFAULT_OPENAI_MODEL,
+    DEFAULT_XAI_MODEL,
     AgentConfig,
 )
 
@@ -61,6 +62,31 @@ def test_from_env_openai_overrides():
         }
     )
     assert config.model == "gpt-4.1"
+
+
+def test_from_env_xai_requires_api_key():
+    with pytest.raises(ValueError, match="XAI_API_KEY"):
+        AgentConfig.from_env(env={"LLM_PROVIDER": "xai"})
+
+
+def test_from_env_xai_defaults():
+    config = AgentConfig.from_env(
+        env={"LLM_PROVIDER": "xai", "XAI_API_KEY": "xai-test"}
+    )
+    assert config.provider == "xai"
+    assert config.xai_api_key == "xai-test"
+    assert config.model == DEFAULT_XAI_MODEL
+
+
+def test_from_env_xai_overrides():
+    config = AgentConfig.from_env(
+        env={
+            "LLM_PROVIDER": "xai",
+            "XAI_API_KEY": "xai-test",
+            "XAI_MODEL": "grok-4.5",
+        }
+    )
+    assert config.model == "grok-4.5"
 
 
 def test_from_env_rejects_unknown_provider():

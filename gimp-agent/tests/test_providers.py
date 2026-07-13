@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from gimp_agent.providers.anthropic import AnthropicClient
 from gimp_agent.providers.openai import OpenAIClient
+from gimp_agent.providers.xai import XAIClient
 
 
 def _anthropic_tool_use_block(name: str, tool_input: dict, block_id: str) -> SimpleNamespace:
@@ -89,3 +90,32 @@ def test_openai_client_maps_tool_calls():
     assert response.tool_calls[0].name == "resize_image"
     assert response.tool_calls[0].arguments == {"width": 100}
     assert captured["messages"][0]["role"] == "system"
+
+
+def test_xai_client_inherits_openai_behavior():
+    captured: dict = {}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content="done", tool_calls=None),
+                    )
+                ]
+            )
+
+    client = XAIClient(SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions())))
+    response = client.complete(
+        system="sys",
+        messages=[{"role": "user", "content": "hello"}],
+        tools=[],
+        model="grok-4.3",
+        max_tokens=100,
+    )
+
+    assert client.provider == "xai"
+    assert response.stop_reason == "completed"
+    assert response.text == "done"
