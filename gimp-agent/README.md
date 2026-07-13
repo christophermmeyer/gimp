@@ -1,9 +1,9 @@
 # GIMP Agent
 
 An LLM agent that edits images from **plain-text instructions**. You give it a
-prompt (e.g. *"make this 300px wide"*) and an image; the agent asks Anthropic's
-Claude which image operation to perform, then executes that operation by driving
-**GIMP** in headless batch mode.
+prompt (e.g. *"make this 300px wide"*) and an image; the agent asks an LLM
+(Anthropic Claude or OpenAI GPT) which image operation to perform, then executes
+that operation by driving **GIMP** in headless batch mode.
 
 This is the initial build, shipping with a single tool — **image resizing** —
 and a structure designed to make adding more GIMP tools straightforward.
@@ -23,8 +23,9 @@ and a structure designed to make adding more GIMP tools straightforward.
                    │ messages + tools               │ ToolRegistry │
                    ▼                                 └──────┬───────┘
         ┌──────────────────────┐                           │
-        │   Claude (Anthropic)  │   tool_use  ──────────────┘
-        │      messages API     │   (name + params)
+        │  LLM (Anthropic or   │   tool_use  ──────────────┘
+        │       OpenAI)        │   (name + params)
+        │    chat/messages API │
         └──────────┬───────────┘
                    │ chosen tool + params
                    ▼
@@ -40,15 +41,15 @@ and a structure designed to make adding more GIMP tools straightforward.
 
 1. **Input** — the user supplies a prompt and an image path (CLI: `gimp-agent`).
 2. **Plan** — `GimpAgent` sends the prompt plus the available tool schemas to
-   Claude via the Messages API with tool use enabled.
-3. **Decide** — Claude responds with a `tool_use` block naming a tool
+   the configured LLM provider with tool use enabled.
+3. **Decide** — The model responds with a tool call naming a tool
    (e.g. `resize_image`) and its parameters (e.g. `{"width": 300}`).
 4. **Execute** — the agent looks the tool up in the `ToolRegistry`, injects the
    current image path and a fresh output path, and calls `tool.run(...)`. The
    tool builds a Script-Fu snippet and runs it through `GimpRunner`.
-5. **Loop** — the tool result (or error) is fed back to Claude. Steps 3–4 repeat
+5. **Loop** — the tool result (or error) is fed back to the model. Steps 3–4 repeat
    so multi-step edits chain (each step operates on the previous step's output),
-   until Claude stops calling tools or `max_iterations` is reached.
+   until the model stops calling tools or `max_iterations` is reached.
 6. **Output** — the final edited image path and a short summary are returned.
 
 ### Why GIMP batch mode (Script-Fu)?
@@ -63,7 +64,8 @@ a long-lived GIMP process, etc.) could later be swapped in.
 
 | Module | Responsibility |
 | --- | --- |
-| `gimp_agent/agent.py` | Claude tool-use loop, step chaining, error handling. |
+| `gimp_agent/agent.py` | LLM tool-use loop, step chaining, error handling. |
+| `gimp_agent/providers/` | Provider adapters (Anthropic, OpenAI). |
 | `gimp_agent/tools/base.py` | `Tool` interface + `ToolResult`. |
 | `gimp_agent/tools/registry.py` | Name → tool lookup, Anthropic schema export. |
 | `gimp_agent/tools/resize.py` | The `resize_image` tool (Script-Fu builder). |
@@ -78,7 +80,7 @@ a long-lived GIMP process, etc.) could later be swapped in.
    method that builds and runs Script-Fu.
 2. Register it in `default_registry()` in `gimp_agent/tools/__init__.py`.
 
-That's it — the new tool is automatically advertised to Claude. Natural next
+That's it — the new tool is automatically advertised to the LLM. Natural next
 tools: crop, rotate/flip, brightness/contrast, convert format, blur/sharpen.
 
 ---
@@ -89,7 +91,9 @@ tools: crop, rotate/flip, brightness/contrast, convert format, blur/sharpen.
 - GIMP 2.10 (provides the Script-Fu batch interpreter) — installed in the
   Docker image; install locally with `apt install gimp` (or your OS equivalent)
   if running outside Docker.
-- An Anthropic API key (`ANTHROPIC_API_KEY`).
+- An API key for your chosen provider:
+  - Anthropic: `ANTHROPIC_API_KEY` (default provider)
+  - OpenAI: `OPENAI_API_KEY` with `LLM_PROVIDER=openai`
 
 ## Usage (Docker — recommended)
 
@@ -114,6 +118,9 @@ The edited image is written to `data/output/`.
 cd gimp-agent
 pip install -r requirements.txt     # or: pip install .
 export ANTHROPIC_API_KEY=sk-ant-...
+# or for OpenAI:
+# export LLM_PROVIDER=openai
+# export OPENAI_API_KEY=sk-...
 
 gimp-agent "make it half the size" --file photo.png --output-dir outputs
 # or: python -m gimp_agent "..." --file photo.png
@@ -125,12 +132,15 @@ All configuration is via environment variables (see `.env.example`):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | — (required) | Anthropic API key. |
+| `LLM_PROVIDER` | `anthropic` | LLM backend: `anthropic` or `openai`. |
+| `ANTHROPIC_API_KEY` | — (required for Anthropic) | Anthropic API key. |
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-5` | Claude model to use. |
+| `OPENAI_API_KEY` | — (required for OpenAI) | OpenAI API key. |
+| `OPENAI_MODEL` | `gpt-4o` | OpenAI model to use. |
 | `GIMP_BINARY` | `gimp` | GIMP executable name/path. |
 | `GIMP_TIMEOUT` | `120` | Per-invocation timeout (seconds). |
-| `AGENT_MAX_ITERATIONS` | `6` | Max Claude tool-use iterations per request. |
-| `AGENT_MAX_TOKENS` | `1024` | Max tokens per Claude response. |
+| `AGENT_MAX_ITERATIONS` | `6` | Max LLM tool-use iterations per request. |
+| `AGENT_MAX_TOKENS` | `1024` | Max tokens per LLM response. |
 
 ## The resize tool
 
@@ -143,7 +153,7 @@ All configuration is via environment variables (see `.env.example`):
 
 ## Development & tests
 
-The test suite mocks both Claude and GIMP, so it runs anywhere without an API
+The test suite mocks both the LLM and GIMP, so it runs anywhere without an API
 key or a GIMP install:
 
 ```bash

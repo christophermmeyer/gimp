@@ -58,3 +58,14 @@ class Tool(ABC):
             "description": self.description,
             "input_schema": self.input_schema,
         }
+
+    def to_openai_schema(self) -> dict[str, Any]:
+        """Return the OpenAI tool definition for this tool."""
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.input_schema,
+            },
+        }

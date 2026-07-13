@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "anthropic>=0.39,<1.0",
+    "openai>=1.0,<2.0",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +22,7 @@ dev = [
 gimp-agent = "gimp_agent.cli:main"
 
 [tool.setuptools]
-packages = ["gimp_agent", "gimp_agent.tools"]
+packages = ["gimp_agent", "gimp_agent.tools", "gimp_agent.providers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
