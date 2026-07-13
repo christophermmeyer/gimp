@@ -1,6 +1,7 @@
 ---
 description: GIMP Python plug-in style (PyGObject, legacy)
-globs: plug-ins/python/**/*.py
+globs:
+  - "plug-ins/python/**/*.py"
 alwaysApply: false
 ---
 

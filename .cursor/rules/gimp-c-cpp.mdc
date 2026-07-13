@@ -1,6 +1,9 @@
 ---
 description: GIMP C/C++ coding style (GNU, clang-format)
-globs: **/*.{c,h,cc}
+globs:
+  - "**/*.c"
+  - "**/*.h"
+  - "**/*.cc"
 alwaysApply: false
 ---
 
