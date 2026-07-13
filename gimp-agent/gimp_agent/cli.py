@@ -9,6 +9,7 @@ from typing import Sequence
 from .agent import GimpAgent
 from .config import AgentConfig
 from .gimp_runner import GimpRunner
+from .providers import AnthropicClient, OpenAIClient
 from .tools import default_registry
 
 
@@ -16,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gimp-agent",
         description=(
-            "Edit an image by describing what you want in plain text. Claude "
+            "Edit an image by describing what you want in plain text. An LLM "
             "picks the right GIMP tool and the agent runs it."
         ),
     )
@@ -40,19 +41,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--model",
         default=None,
-        help="Override the Claude model (defaults to ANTHROPIC_MODEL / built-in default).",
+        help="Override the configured model for the selected LLM provider.",
     )
     return parser
 
 
 def _build_agent(config: AgentConfig) -> GimpAgent:
-    # Imported lazily so that --help and unit tests don't require the SDK.
-    import anthropic
+    # SDKs are imported lazily so that --help and unit tests don't require them.
+    if config.provider == "anthropic":
+        import anthropic
 
-    client = anthropic.Anthropic(api_key=config.anthropic_api_key)
+        llm = AnthropicClient(anthropic.Anthropic(api_key=config.anthropic_api_key))
+    elif config.provider == "openai":
+        import openai
+
+        llm = OpenAIClient(openai.OpenAI(api_key=config.openai_api_key))
+    else:
+        raise ValueError(f"Unsupported LLM provider: {config.provider}")
+
     runner = GimpRunner(gimp_binary=config.gimp_binary, timeout=config.gimp_timeout)
     return GimpAgent(
-        client=client,
+        llm=llm,
         registry=default_registry(),
         runner=runner,
         model=config.model,
@@ -82,6 +91,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
+    print(f"Provider: {config.provider}")
     print(f"Model: {config.model}")
     print(f"Steps taken: {len(run.steps)}")
     for index, step in enumerate(run.steps, start=1):

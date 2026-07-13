@@ -1,4 +1,4 @@
-"""The agent: orchestrates Claude tool-use over GIMP tools."""
+"""The agent: orchestrates LLM tool-use over GIMP tools."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .gimp_runner import GimpRunner
+from .providers.base import LLMClient, ToolCall
 from .tools import ToolRegistry
 
 SYSTEM_PROMPT = (
@@ -41,21 +42,12 @@ class AgentRun:
     stopped_reason: str = "completed"
 
 
-def _text_from_content(content: Any) -> str:
-    """Extract concatenated text from an assistant message's content blocks."""
-    parts: list[str] = []
-    for block in content:
-        if getattr(block, "type", None) == "text":
-            parts.append(getattr(block, "text", ""))
-    return "\n".join(p for p in parts if p).strip()
-
-
 class GimpAgent:
-    """Drives a Claude tool-use loop to edit an image with GIMP."""
+    """Drives an LLM tool-use loop to edit an image with GIMP."""
 
     def __init__(
         self,
-        client: Any,
+        llm: LLMClient,
         registry: ToolRegistry,
         runner: GimpRunner,
         model: str,
@@ -63,7 +55,7 @@ class GimpAgent:
         max_iterations: int = 6,
         max_tokens: int = 1024,
     ) -> None:
-        self.client = client
+        self.llm = llm
         self.registry = registry
         self.runner = runner
         self.model = model
@@ -88,7 +80,7 @@ class GimpAgent:
 
         current_path = input_path
         steps: list[AgentStep] = []
-        tools = self.registry.anthropic_schemas()
+        tools = self.registry.tool_schemas(self.llm.provider)
         messages: list[dict[str, Any]] = [
             {
                 "role": "user",
@@ -97,41 +89,49 @@ class GimpAgent:
         ]
 
         for iteration in range(self.max_iterations):
-            response = self.client.messages.create(
+            response = self.llm.complete(
+                system=self.system_prompt,
+                messages=messages,
+                tools=tools,
                 model=self.model,
                 max_tokens=self.max_tokens,
-                system=self.system_prompt,
-                tools=tools,
-                messages=messages,
             )
-            messages.append({"role": "assistant", "content": response.content})
 
-            if getattr(response, "stop_reason", None) != "tool_use":
+            if response.stop_reason != "tool_use" or not response.tool_calls:
                 return AgentRun(
-                    final_message=_text_from_content(response.content),
+                    final_message=response.text,
                     output_path=current_path,
                     steps=steps,
                     stopped_reason="completed",
                 )
 
-            tool_results: list[dict[str, Any]] = []
-            for block in response.content:
-                if getattr(block, "type", None) != "tool_use":
-                    continue
+            assistant_message: dict[str, Any] = {
+                "role": "assistant",
+                "content": response.text,
+                "tool_calls": [
+                    {
+                        "id": tool_call.id,
+                        "name": tool_call.name,
+                        "arguments": tool_call.arguments,
+                    }
+                    for tool_call in response.tool_calls
+                ],
+            }
+            messages.append(assistant_message)
+
+            for tool_call in response.tool_calls:
                 current_path, step = self._execute_tool(
-                    block, current_path, output_dir, iteration
+                    tool_call, current_path, output_dir, iteration
                 )
                 steps.append(step)
-                tool_results.append(
+                messages.append(
                     {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
                         "content": step.error or step.message,
                         **({"is_error": True} if step.error else {}),
                     }
                 )
-
-            messages.append({"role": "user", "content": tool_results})
 
         return AgentRun(
             final_message=(
@@ -145,18 +145,18 @@ class GimpAgent:
 
     def _execute_tool(
         self,
-        block: Any,
+        tool_call: ToolCall,
         current_path: str,
         output_dir: str,
         iteration: int,
     ) -> tuple[str, AgentStep]:
-        """Execute a single tool_use block, returning the new current path."""
-        tool_input = dict(getattr(block, "input", {}) or {})
+        """Execute a single tool call, returning the new current path."""
+        tool_input = dict(tool_call.arguments)
         try:
-            tool = self.registry.get(block.name)
+            tool = self.registry.get(tool_call.name)
         except KeyError as exc:
             return current_path, AgentStep(
-                tool_name=block.name,
+                tool_name=tool_call.name,
                 tool_input=tool_input,
                 output_path=current_path,
                 message="",

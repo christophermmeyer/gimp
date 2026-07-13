@@ -42,3 +42,10 @@ def test_default_registry_has_resize():
     assert "resize_image" in names
     for schema in schemas:
         assert set(schema) == {"name", "description", "input_schema"}
+
+
+def test_openai_schemas():
+    registry = default_registry()
+    schemas = registry.openai_schemas()
+    assert schemas[0]["type"] == "function"
+    assert schemas[0]["function"]["name"] == "resize_image"

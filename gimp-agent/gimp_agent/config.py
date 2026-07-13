@@ -5,10 +5,12 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-# Default Claude model. Overridable via the ANTHROPIC_MODEL environment
-# variable so the deployment can track newer model releases without code
-# changes.
-DEFAULT_MODEL = "claude-sonnet-4-5"
+# Default models per provider. Overridable via environment variables so the
+# deployment can track newer model releases without code changes.
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
+DEFAULT_OPENAI_MODEL = "gpt-4o"
+DEFAULT_PROVIDER = "anthropic"
+SUPPORTED_PROVIDERS = frozenset({"anthropic", "openai"})
 
 
 @dataclass
@@ -20,8 +22,10 @@ class AgentConfig:
     without code changes.
     """
 
-    anthropic_api_key: str
-    model: str = DEFAULT_MODEL
+    provider: str = DEFAULT_PROVIDER
+    anthropic_api_key: str = ""
+    openai_api_key: str = ""
+    model: str = DEFAULT_ANTHROPIC_MODEL
     gimp_binary: str = "gimp"
     gimp_timeout: int = 120
     max_iterations: int = 6
@@ -32,18 +36,45 @@ class AgentConfig:
         """Build a config from environment variables.
 
         Raises:
-            ValueError: if the required ANTHROPIC_API_KEY is missing.
+            ValueError: if the required API key for the selected provider is missing.
         """
         env = os.environ if env is None else env
-        api_key = env.get("ANTHROPIC_API_KEY", "").strip()
+        provider = env.get("LLM_PROVIDER", DEFAULT_PROVIDER).strip().lower() or DEFAULT_PROVIDER
+        if provider not in SUPPORTED_PROVIDERS:
+            supported = ", ".join(sorted(SUPPORTED_PROVIDERS))
+            raise ValueError(
+                f"Unsupported LLM_PROVIDER '{provider}'. Supported providers: {supported}."
+            )
+
+        if provider == "anthropic":
+            api_key = env.get("ANTHROPIC_API_KEY", "").strip()
+            if not api_key:
+                raise ValueError(
+                    "ANTHROPIC_API_KEY is not set. Provide it via the environment "
+                    "(e.g. an .env file or Docker secret)."
+                )
+            model = env.get("ANTHROPIC_MODEL", DEFAULT_ANTHROPIC_MODEL).strip() or DEFAULT_ANTHROPIC_MODEL
+            return cls(
+                provider=provider,
+                anthropic_api_key=api_key,
+                model=model,
+                gimp_binary=env.get("GIMP_BINARY", "gimp").strip() or "gimp",
+                gimp_timeout=int(env.get("GIMP_TIMEOUT", "120")),
+                max_iterations=int(env.get("AGENT_MAX_ITERATIONS", "6")),
+                max_tokens=int(env.get("AGENT_MAX_TOKENS", "1024")),
+            )
+
+        api_key = env.get("OPENAI_API_KEY", "").strip()
         if not api_key:
             raise ValueError(
-                "ANTHROPIC_API_KEY is not set. Provide it via the environment "
+                "OPENAI_API_KEY is not set. Provide it via the environment "
                 "(e.g. an .env file or Docker secret)."
             )
+        model = env.get("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
         return cls(
-            anthropic_api_key=api_key,
-            model=env.get("ANTHROPIC_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
+            provider=provider,
+            openai_api_key=api_key,
+            model=model,
             gimp_binary=env.get("GIMP_BINARY", "gimp").strip() or "gimp",
             gimp_timeout=int(env.get("GIMP_TIMEOUT", "120")),
             max_iterations=int(env.get("AGENT_MAX_ITERATIONS", "6")),
