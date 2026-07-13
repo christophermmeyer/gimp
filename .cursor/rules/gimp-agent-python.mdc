@@ -1,6 +1,7 @@
 ---
 description: gimp-agent Python style (typed, pytest)
-globs: gimp-agent/**/*.py
+globs:
+  - "gimp-agent/**/*.py"
 alwaysApply: false
 ---
 
@@ -11,15 +12,19 @@ Modern Python 3.10+ with full type hints. No Black/Ruff config — follow existi
 - **Module**: one-line docstring; `from __future__ import annotations` when using forward refs
 - **Naming**: `snake_case` functions/modules, `PascalCase` classes, `UPPER_SNAKE` constants, `_private` helpers
 - **Types**: annotate all public APIs; use `str | None`, `dict[str, Any]`; dataclasses for structured data
-- **Imports**: stdlib → third-party → relative (`.module`); lazy-import heavy SDKs inside functions when needed
+- **Imports**: stdlib → third-party → relative (`.module`); lazy-import Anthropic/OpenAI SDKs in `cli.py` only
+- **LLM providers**: implement `LLMClient` in `gimp_agent/providers/`; select via `LLM_PROVIDER` env (`anthropic` or `openai`); tools expose `to_anthropic_schema()` and `to_openai_schema()`; `ToolRegistry.tool_schemas(provider)` picks the right format
 - **Docs**: class/method docstrings with Args/Raises for non-obvious behavior; `#:` for ABC attributes
-- **Errors**: domain exceptions (`GimpExecutionError`); `raise ValueError(...) from exc`; catch at agent boundary only
-- **Tests**: pytest in `tests/test_<behavior>.py`; mock external deps via `conftest.py` fakes, not real GIMP/API calls
+- **Errors**: `GimpExecutionError` for GIMP batch failures; `ValueError` for config/validation; surface tool failures to the LLM at the agent boundary (`_execute_tool`), do not swallow silently
+- **Tests**: pytest in `tests/test_<module>.py`; mock external deps via `conftest.py` fakes (`FakeLLMClient`, `FakeRunner`), not real GIMP/API calls
 
 ```python
 # ✅ GOOD
 @dataclass
 class AgentStep:
     tool_name: str
+    tool_input: dict[str, Any]
+    output_path: str
+    message: str
     error: str | None = None
 ```
