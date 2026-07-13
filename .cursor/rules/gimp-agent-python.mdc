@@ -1,0 +1,25 @@
+---
+description: gimp-agent Python style (typed, pytest)
+globs: gimp-agent/**/*.py
+alwaysApply: false
+---
+
+# gimp-agent Python Style
+
+Modern Python 3.10+ with full type hints. No Black/Ruff config — follow existing files.
+
+- **Module**: one-line docstring; `from __future__ import annotations` when using forward refs
+- **Naming**: `snake_case` functions/modules, `PascalCase` classes, `UPPER_SNAKE` constants, `_private` helpers
+- **Types**: annotate all public APIs; use `str | None`, `dict[str, Any]`; dataclasses for structured data
+- **Imports**: stdlib → third-party → relative (`.module`); lazy-import heavy SDKs inside functions when needed
+- **Docs**: class/method docstrings with Args/Raises for non-obvious behavior; `#:` for ABC attributes
+- **Errors**: domain exceptions (`GimpExecutionError`); `raise ValueError(...) from exc`; catch at agent boundary only
+- **Tests**: pytest in `tests/test_<behavior>.py`; mock external deps via `conftest.py` fakes, not real GIMP/API calls
+
+```python
+# ✅ GOOD
+@dataclass
+class AgentStep:
+    tool_name: str
+    error: str | None = None
+```

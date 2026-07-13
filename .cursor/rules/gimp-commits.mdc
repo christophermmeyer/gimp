@@ -1,0 +1,12 @@
+---
+description: GIMP commit message format
+alwaysApply: true
+---
+
+# Commit Messages
+
+Use `<section>: description` (e.g. `core: fix layer offset`). **Not** Conventional Commits (`fix:`, `feat:`, `chore:`).
+
+- Subject references a GIMP section or `Issue #<id>:`
+- Body lines ≤ 80 characters
+- See [GIMP commit guidelines](https://developer.gimp.org/core/coding_style/#commit-messages) and `.gitlab/commit-rules.yml`

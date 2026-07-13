@@ -1,0 +1,24 @@
+---
+description: GIMP C/C++ coding style (GNU, clang-format)
+globs: **/*.{c,h,cc}
+alwaysApply: false
+---
+
+# GIMP C/C++ Style
+
+Applies to `app/`, `libgimp*/`, `plug-ins/`, `pdb/`, `tools/`, and other C/C++ sources.
+
+Follow [GIMP Coding Style](https://developer.gimp.org/core/coding_style/) and `.clang-format`.
+
+- **Format**: 2-space indent, 80 columns, LF, GNU braces, space before parens (`if (foo)`)
+- **Naming**: `gimp_*` functions, `Gimp*` types, `GIMP_TYPE_*` macros, `*-private.h` for internals
+- **Headers**: GPL block at top; `#include "config.h"` first, then stdlib → externals → `libgimp*` → local
+- **Errors**: `g_return_if_fail()` / `g_return_val_if_fail()`; recoverable errors via `GError **error`
+- **Tests**: `test-<name>.c` with `GIMP_TEST_START` / `GIMP_TEST_END` macros
+
+```c
+// ✅ GOOD — aligned params, right-aligned pointer
+gboolean
+gimp_file_delete_recursive (GFile   *file,
+                            GError **error)
+```
